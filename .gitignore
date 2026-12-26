@@ -1,0 +1,8 @@
+.DS_Store
+*.zip
+*.log
+.env
+.env.*
+WTF/
+SavedVariables/
+*.bak
