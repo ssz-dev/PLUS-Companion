@@ -26,7 +26,7 @@ function Queue.sleep()
 end
 
 function Queue.wake()
-	if not Queue.ticker and Queue.size > 0 and PDC.running and not PDC.blocked then
+	if not Queue.ticker and (Queue.size > 0 or PDC.Backlog.dirty) and PDC.running and not PDC.blocked then
 		Queue.ticker = C_Timer.NewTicker(PDC.LIMITS.tick, function()
 			Queue.tick()
 		end)
@@ -44,8 +44,9 @@ function Queue.add(kind, id, data, rank)
 		return false
 	end
 	local list = Queue.lists[rank or 3]
-	list[#list + 1] = { kind = kind, id = id, key = key, data = data or {}, tries = 0 }
-	Queue.pending[key] = true
+	local job = { kind = kind, id = id, key = key, data = data or {}, tries = 0 }
+	list[#list + 1] = job
+	Queue.pending[key] = job
 	Queue.size = Queue.size + 1
 	if Queue.size == 1 then PDC.Companion.refreshCollector() end
 	Queue.wake()
@@ -88,10 +89,7 @@ local function run(job)
 	end
 	if not ok then
 		finish(job)
-		Queue.errors = Queue.errors + 1
-		if Queue.errors >= PDC.LIMITS.errors then
-			PDC.stop("errors")
-		end
+		PDC.fault()
 	elseif result == "wait" and not job.last then
 		job.due = GetTime() + PDC.LIMITS.retry
 		Queue.waiting[#Queue.waiting + 1] = job
@@ -100,12 +98,12 @@ local function run(job)
 	end
 end
 
--- The client says that data has arrived.
+-- The client says that data has arrived. The auction house makes thousands of
+-- these events, so the job is looked up and never searched for.
 function Queue.loaded(kind, id)
-	for _, job in ipairs(Queue.waiting) do
-		if job.kind == kind and job.id == id then
-			job.due = 0
-		end
+	local job = id and Queue.pending[kind .. ":" .. id]
+	if job and job.due then
+		job.due = 0
 	end
 end
 
@@ -139,7 +137,8 @@ function Queue.tick()
 		end
 	end
 	Queue.ticks = Queue.ticks + 1
-	if Queue.size == 0 then
+	PDC.Backlog.feed()
+	if Queue.size == 0 and not PDC.Backlog.dirty then
 		Queue.sleep()
 		PDC.changed()
 	elseif Queue.ticks % 8 == 0 then

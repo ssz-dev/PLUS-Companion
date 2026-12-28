@@ -10,11 +10,13 @@ PDC.Capture = Capture
 -- Forgotten at every start: corpse IDs only prevent double counting.
 function Capture.reset()
 	Capture.corpses = {}
+	Capture.corpseRing = {}
 	Capture.corpseCount = 0
 	Capture.window = nil
+	Capture.lootLive = false
 	Capture.ignored = {}
 	Capture.refsChecked = {}
-	Capture.session = { saved = 0, refused = 0, secret = 0, skipped = 0 }
+	Capture.session = { saved = 0, refused = 0, secret = 0, skipped = 0, fresh = {} }
 end
 Capture.reset()
 
@@ -31,6 +33,10 @@ local function save(kind, id, record)
 	local ok, why = Store.put(kind, id, record)
 	if ok then
 		Capture.session.saved = Capture.session.saved + 1
+		if why then
+			Capture.session.fresh[kind] = (Capture.session.fresh[kind] or 0) + 1
+			PDC.Backlog.news(kind)
+		end
 	elseif why == "full" then
 		PDC.stop("full")
 	else
@@ -52,6 +58,7 @@ local function copy(record)
 	end
 	return result
 end
+Capture.begin, Capture.save, Capture.copy = begin, save, copy
 
 local function wantSpell(id, source, event, name, line)
 	if id and not Store.complete("spell", id) then
@@ -380,6 +387,15 @@ Queue.handlers.item = function(job)
 	local name, _, quality, level, minLevel, kind, subKind, stack, slot, icon, price, class, subclass, bind =
 		C_Item.GetItemInfo(id)
 	local text, why = Safe.text(name, LIMITS.name)
+	if not text and why ~= "secret" and why ~= "private" and why ~= "too-long" then
+		if not job.last then
+			if Queue.mayRequest() then
+				C_Item.RequestLoadItemDataByID(id)
+			end
+			return "wait"
+		end
+		why = "not-loaded"
+	end
 	put(record, "name", text, not cached and why == "unavailable" and "not-loaded" or why)
 	put(record, "quality", Safe.number(quality))
 	put(record, "itemLevel", Safe.number(level))
@@ -394,6 +410,9 @@ Queue.handlers.item = function(job)
 	put(record, "subclass", Safe.number(subclass))
 	put(record, "bind", Safe.number(bind))
 	put(record, "lines", tooltipLines(C_TooltipInfo.GetItemByID(id), nil, id))
+	if not cached and record.miss and record.miss.lines == "unavailable" then
+		record.miss.lines = "not-loaded"
+	end
 	save("item", id, record)
 end
 
@@ -525,18 +544,30 @@ local function partner(unit)
 	return id and "npc", id, why
 end
 
-local function notePartner(unit, source, event)
+local function notePartner(unit, source, event, role)
 	local kind, id, why = partner(unit)
 	if not kind then
 		return nil, why
 	end
-	if not Store.get(kind, id) then
-		local record = begin(source, event)
+	local old = Store.get(kind, id)
+	local record = old and copy(old) or begin(source, event)
+	if not old then
 		put(record, "name", Safe.publicText((UnitName(unit)), LIMITS.name))
+	end
+	-- The extra facts are a bonus: if they fail, the name is still kept.
+	local fine, more = true, false
+	if not PDC.off.facts then
+		fine, more = pcall(PDC.World.describe, record, kind, unit, role)
+	end
+	if not fine then
+		PDC.fault("facts")
+	end
+	if fine and more or not old then
 		save(kind, id, record)
 	end
 	return kind .. ":" .. id
 end
+Capture.partner, Capture.notePartner = partner, notePartner
 
 local function questItems(group, count, source, event)
 	local result = {}
@@ -590,8 +621,69 @@ function Capture.quest(event, startItem)
 		fill("choices", questItems("choice", GetNumQuestChoices(), "quest", event))
 		fill("rewards", questItems("reward", GetNumQuestRewards(), "quest", event))
 		fill("money", Safe.number(GetRewardMoney()))
+		if not PDC.off.rewards and not pcall(PDC.World.questRewards, record, id, event) then
+			PDC.fault("rewards")
+		end
 	end
 	if next(miss) == nil then
+		record.miss = nil
+	end
+	save("quest", id, record)
+end
+
+-- Catch-up for an already-open quest page on START/RESUME without guessing
+-- giver vs ender unless required turn-in items prove QUEST_PROGRESS.
+function Capture.questCatchUp(event)
+	local id = Safe.id(GetQuestID())
+	if not id then
+		return
+	end
+	local old = Store.get("quest", id)
+	local record = old and copy(old) or begin("quest", event)
+	local name, nameWhy = Safe.publicText(GetTitleText(), LIMITS.name)
+	if name ~= nil then
+		record.name = name
+		if record.miss then record.miss.name = nil end
+	elseif record.name == nil then
+		put(record, "name", nil, nameWhy)
+	end
+	local level = Safe.number(C_QuestLog.GetQuestDifficultyLevel(id))
+	if level ~= nil then
+		record.level = level
+		if record.miss then record.miss.level = nil end
+	end
+	local reqCount = Safe.number(GetNumQuestItems()) or 0
+	if reqCount > 0 then
+		local ender = notePartner("questnpc", "quest", event) or notePartner("npc", "quest", event)
+		if ender then
+			record.ender = ender
+			if record.miss then record.miss.ender = nil end
+		end
+		record.needs = questItems("required", reqCount, "quest", event)
+	else
+		local goal = Safe.publicText((GetObjectiveText()))
+		if goal then
+			record.goal = goal
+			if record.miss then record.miss.goal = nil end
+		end
+		local choiceCount = Safe.number(GetNumQuestChoices()) or 0
+		if choiceCount > 0 then
+			record.choices = questItems("choice", choiceCount, "quest", event)
+		end
+		local rewardCount = Safe.number(GetNumQuestRewards()) or 0
+		if rewardCount > 0 then
+			record.rewards = questItems("reward", rewardCount, "quest", event)
+		end
+		local money = Safe.number(GetRewardMoney())
+		if money ~= nil then
+			record.money = money
+			if record.miss then record.miss.money = nil end
+		end
+		if not PDC.off.rewards and not pcall(PDC.World.questRewards, record, id, event) then
+			PDC.fault("rewards")
+		end
+	end
+	if record.miss and next(record.miss) == nil then
 		record.miss = nil
 	end
 	save("quest", id, record)
@@ -629,33 +721,21 @@ local function readSlots(window)
 	end
 end
 
--- LOOT_READY comes first and is the only chance with fast auto loot.
-function Capture.lootReady()
-	if not Capture.window then
-		local source, guid = lootTarget()
-		Capture.window = { slots = {}, source = source, guid = guid }
-	end
-	readSlots(Capture.window)
-end
-
-function Capture.lootOpened(event, fromItem)
-	Capture.lootReady()
-	local window = Capture.window
-	if window.done then
-		return
-	end
-	window.done = true
-	if Safe.flag(fromItem) ~= false then
-		window.source, window.guid = "container", nil
-	end
-	if window.guid then
+local function commitLoot(event, window)
+	if window.guid and not window.corpseCounted then
 		if Capture.corpses[window.guid] then
 			return -- the same corpse, opened again
 		end
-		if Capture.corpseCount < LIMITS.corpses then
-			Capture.corpses[window.guid] = true
-			Capture.corpseCount = Capture.corpseCount + 1
+		window.corpseCounted = true
+		-- A ring: a long evening does not grow, only the oldest is forgotten.
+		local place = Capture.corpseCount % LIMITS.corpses + 1
+		local oldest = Capture.corpseRing[place]
+		if oldest then
+			Capture.corpses[oldest] = nil
 		end
+		Capture.corpseRing[place] = window.guid
+		Capture.corpses[window.guid] = true
+		Capture.corpseCount = Capture.corpseCount + 1
 		notePartner("target", "loot", event)
 		local kind, id = strsplit(":", window.source)
 		local npc = copy(Store.get(kind, tonumber(id)))
@@ -664,22 +744,35 @@ function Capture.lootOpened(event, fromItem)
 			save(kind, tonumber(id), npc)
 		end
 	end
-	local sums = {}
-	for _, slot in pairs(window.slots) do
-		sums[slot.id] = (sums[slot.id] or 0) + slot.count
+	local delta = {}
+	for slotIndex, slot in pairs(window.slots) do
+		if not window.saved[slotIndex] then
+			window.saved[slotIndex] = true
+			delta[slot.id] = (delta[slot.id] or 0) + slot.count
+		end
 	end
-	for id, count in pairs(sums) do
+	for id, added in pairs(delta) do
 		local old = Store.get("loot", id)
+		local firstInWindow = not window.countedItems[id]
+		if firstInWindow then
+			window.priorMin[id] = old and old.min or nil
+		end
+		window.countedItems[id] = true
+		local total = (window.totals[id] or 0) + added
+		window.totals[id] = total
 		local record = old and copy(old) or begin("loot", event)
-		record.windows = (record.windows or 0) + 1
-		record.min = math.min(record.min or count, count)
-		record.max = math.max(record.max or count, count)
+		if firstInWindow then
+			record.windows = (record.windows or 0) + 1
+		end
+		local baseMin = window.priorMin[id]
+		record.min = baseMin and math.min(baseMin, total) or total
+		record.max = math.max(record.max or total, total)
 		local from, sources = {}, 0
 		for source, seen in pairs(record.from or {}) do
 			from[source] = seen
 			sources = sources + 1
 		end
-		if from[window.source] or sources < LIMITS.sources then
+		if firstInWindow and (from[window.source] or sources < LIMITS.sources) then
 			from[window.source] = (from[window.source] or 0) + 1
 		end
 		record.from = from
@@ -688,8 +781,64 @@ function Capture.lootOpened(event, fromItem)
 	end
 end
 
+-- LOOT_READY comes first and is the only chance with fast auto loot.
+function Capture.lootReady(event)
+	Capture.lootLive = true
+	if not Capture.window then
+		local source, guid = lootTarget()
+		Capture.window = { slots = {}, saved = {}, countedItems = {}, totals = {}, priorMin = {}, source = source, guid = guid }
+	end
+	readSlots(Capture.window)
+	if Capture.window.opened then
+		commitLoot(event or "LOOT_READY", Capture.window)
+	end
+end
+
+function Capture.lootOpened(event, fromItem)
+	Capture.lootReady(event)
+	local window = Capture.window
+	if window.opened then
+		return
+	end
+	window.opened = true
+	if Safe.flag(fromItem) ~= false then
+		window.source, window.guid = "container", nil
+	end
+	commitLoot(event, window)
+end
+
+-- Safely catches up a loot window that opened during combat/restriction and is
+-- still open once the restriction ends. Never attributes to a corpse target.
+function Capture.lootCatchUp(event)
+	if not Capture.lootLive or Capture.window or not PDC.collecting() then
+		return
+	end
+	local source = Safe.flag(IsFishingLoot()) ~= false and "fishing" or "unknown"
+	Capture.window = { slots = {}, saved = {}, countedItems = {}, totals = {}, priorMin = {}, opened = true, source = source }
+	readSlots(Capture.window)
+	if next(Capture.window.slots) ~= nil then
+		commitLoot(event or "RESUME", Capture.window)
+	end
+end
+
 function Capture.lootClosed()
+	if PDC.running and PDC.blocked and not PDC.Gate.reason() then
+		PDC.blocked = nil
+		PDC.changed()
+	end
+	local window = Capture.window
+	if window and not window.opened and next(window.slots) ~= nil and PDC.collecting() then
+		-- Fast auto-loot may close without firing LOOT_OPENED. Only keep corpse
+		-- attribution when the targeted corpse no longer has unlooted items.
+		if window.guid and Safe.flag((CanLootUnit(window.guid))) == true then
+			window.source, window.guid = "unknown", nil
+		end
+		commitLoot("LOOT_CLOSED", window)
+	elseif not window and Capture.lootLive and PDC.collecting() then
+		Capture.lootCatchUp("LOOT_CLOSED")
+	end
 	Capture.window = nil
+	Capture.lootLive = false
 end
 
 -- Hover, only with its own switch ------------------------------------------------
@@ -724,4 +873,5 @@ function Capture.scan(event)
 		Queue.add("book", index, { ev = event }, 1)
 	end
 	Queue.add("trees", 1, { ev = event }, 1)
+	Queue.add("basics", 1, { ev = event }, 3)
 end

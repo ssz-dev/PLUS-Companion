@@ -2,6 +2,7 @@ local _, PDC = ...
 
 -- PlusDataCollectorDB:
 --   schema, addon, consent, run, hover
+--   layout, always, hold, scanAt: since 1.2.0, unknown to and left alone by 1.1.2
 --   builds[version] = { interface, locales[locale][kind][id] = record }
 local Store = { bytes = 0, counts = {} }
 PDC.Store = Store
@@ -31,6 +32,12 @@ end
 function Store.stamp()
 	local now = PDC.Safe.number(GetServerTime())
 	return now and math.floor(now / 60) * 60 or 0
+end
+
+-- Auction house entries only carry the day.
+function Store.day()
+	local now = PDC.Safe.number(GetServerTime())
+	return now and math.floor(now / 86400) * 86400 or 0
 end
 
 -- Which client is this? Returns false and a reason when it cannot be used.
@@ -64,6 +71,9 @@ function Store.check(db)
 	if db.schema ~= PDC.SCHEMA then
 		return false, "schema"
 	end
+	if db.layout ~= nil and (type(db.layout) ~= "number" or db.layout > PDC.LAYOUT) then
+		return false, "schema"
+	end
 	for _, build in pairs(db.builds) do
 		if type(build) ~= "table" or type(build.locales) ~= "table" then
 			return false, "broken"
@@ -90,6 +100,7 @@ end
 function Store.create()
 	PlusDataCollectorDB = {
 		schema = PDC.SCHEMA,
+		layout = PDC.LAYOUT,
 		addon = PDC.VERSION,
 		builds = {},
 	}
@@ -140,6 +151,10 @@ function Store.get(kind, id)
 	return records and records[id]
 end
 
+function Store.count(kind)
+	return Store.counts[kind] or 0
+end
+
 -- Complete means: known, and nothing was still loading when it was written.
 function Store.complete(kind, id)
 	local record = Store.get(kind, id)
@@ -176,5 +191,5 @@ function Store.put(kind, id, record)
 	if not old then
 		Store.counts[kind] = Store.counts[kind] + 1
 	end
-	return true
+	return true, old == nil
 end

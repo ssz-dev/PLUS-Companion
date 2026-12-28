@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: PLUS Companion
-## Notes: Click PLUS by the minimap for cooking and optional local collection.
-## Notes-deDE: Bei der Minikarte auf PLUS klicken für Kochkunst und freiwillige lokale Sammlung.
-## Version: 1.1.2
+## Notes: Click PLUS by the minimap: cooking overview and optional local collection of game data.
+## Notes-deDE: Bei der Minikarte auf PLUS klicken: Kochkunst und freiwillige lokale Sammlung von Spieldaten.
+## Version: 1.3.0
 ## SavedVariables: PlusDataCollectorDB
 
 Limits.lua
@@ -11,9 +11,15 @@ Safe.lua
 Gate.lua
 Store.lua
 Queue.lua
+Backlog.lua
+Reader.lua
 Wanted.lua
 Capture.lua
+World.lua
+Auction.lua
 Export.lua
 Window.lua
 Main.lua
+GuideLocation.lua
+Guide.lua
 Companion.lua

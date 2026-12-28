@@ -100,7 +100,7 @@ function Export.text(partial)
 		return nil, "export_big"
 	end
 	local out = {}
-	write({ schema = db.schema, addon = db.addon, builds = db.builds }, out)
+	write({ schema = db.schema, layout = db.layout, addon = db.addon, builds = db.builds }, out)
 	local text = table.concat(out)
 	if #text > PDC.LIMITS.export then
 		return nil, "export_big"

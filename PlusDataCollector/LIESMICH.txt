@@ -1,38 +1,92 @@
-PLUS Companion 1.1.2, mit dem PLUS Data Collector
+PLUS Companion 1.3.0, mit dem PLUS Data Collector
 Fuer World of Warcraft: Forever, Interface 16001
 
 DEUTSCH
 Installieren: Spiel beenden. Den Ordner PlusDataCollector nach
   <World of Warcraft>/_forever_/Interface/AddOns/ legen. Spiel starten.
-Kochkunst:    PLUS unter der Minikarte anklicken und das eigene Kochfenster oeffnen.
-Collector:    Im Companion „Sammlung starten“ anklicken. Beim ersten Mal den Hinweis
-              lesen und „Zustimmen und starten“ anklicken. Bei „Keine Arbeit ausstehend“
-              mit „Sammlung stoppen“ beenden. Alternativ wie bisher:
-              /pluscollector stop | status | export | hover | clear
-              Mit offenem eigenen Berufsfenster sammeln. Solange status noch Arbeit
-              anzeigt, nicht fuer den Export stoppen. Fehlende Zutaten werden beim
-              naechsten Sammeln repariert, wenn der Client den Namen kennt. Export
-              ist eine Momentaufnahme. Bewusster Teilstand: /pluscollector export teil.
-Daten:        Nur vom Collector, erst nach dem Ausloggen in der Datei
+Hauptfenster: Goldenes PLUS-Symbol an der Minikarte anklicken (oder /pluscompanion).
+              Der kleine Punkt am Symbol zeigt den Sammelstatus (gruen aktiv,
+              gelb pausiert, rot gesperrt, grau aus). Oben stehen Sammlung,
+              Schalter und Quellen-Zaehler, unten der Kochbegleiter.
+Kochkunst:    Zeigt Skill, verbleibende Punkte, bekannte Rezepte, den sinnvollsten
+              naechsten Schritt, belegten Zielbereich, ehrliche Mindest-/Richtmenge,
+              Taschenbestand, fehlende Zutaten, eine alternative Route sowie
+              optional lokal beobachtete Haendler-/AH-Richtwerte (sonst
+              „Preis unbekannt“). Reine Spielhilfe ohne Opt-in, ohne Live-AH-Abfrage
+              und ohne automatisches Herstellen oder Kaufen.
+Berufs-Guide:  Neben Kochkunst zeigt PLUS den aktuell offenen eigenen
+              Haupt-Herstellungsberuf. Fehlende Zutaten: lokaler AH-Richtwert
+              und beobachtete moegliche NPC-Beutequellen. Keine Dropraten oder
+              Farmzeiten erfunden. Lehrer: nur beobachtete Angebote mit
+              eindeutig ungelerntem Rezept, passendem Skill und Lehrer-NPC.
+              Verfuegbarkeit im Spiel pruefen; Entfernung mangels belegter
+              Koordinaten unbekannt; es werden keine Lehrerkoordinaten mitgeliefert.
+              Standort ist standardmaessig aus. Nur nach freiwilliger Aktivierung
+              werden aktuelle Karte und Position ausserhalb von Kampf und gesperrten
+              Bereichen kurzzeitig lokal im Speicher gelesen. Keine Speicherung,
+              Protokollierung, Weitergabe an den Collector oder Uebertragung.
+Sammeln:      „Sammlung starten“, beim ersten Mal den Hinweis lesen und zustimmen.
+              Endet nach vier Stunden von selbst. „Dauerhaft“ sammelt nach einer
+              zweiten Zustimmung bei jedem Login, bis du es wieder ausschaltest.
+              „Sammlung stoppen“ gilt dann bis zum naechsten Login.
+Notiert wird: Zauber, Talente, Gegenstaende, erlernte Rezepte, Quests, Figuren,
+              Beute, Angebote von Lehrern und Haendlern, und welche Gegenstaende
+              deine eigenen Suchen im Auktionshaus zeigen, mit gerundetem
+              niedrigsten Preis je Tag. Keine Verkaeufer, Bieter oder Auktionen.
+Vollstaendig: Lehrer und Haendler zeigen nur, was ihr Filter durchlaesst. Der
+              Filter wird nie veraendert. Das Fenster sagt, wenn etwas fehlt.
+AH-Scan:      Fragt das Spiel einmal nach der ganzen Liste. Nur auf zwei Klicks,
+              nur bei offenem Auktionshaus, hoechstens einmal in 24 Stunden.
+Einzelheiten: Namen und Tooltips folgen langsam im Hintergrund, auch noch nach
+              dem naechsten Login. Dafuer muss niemand zurueck zum Lehrer.
+Befehle:      /pluscollector start | stop | immer | status | export | hover | clear
+              Bewusster Teilstand: /pluscollector export teil
+Daten:        erst nach dem Ausloggen in der Datei
               WTF/Account/<Account>/SavedVariables/PlusDataCollector.lua
 Entfernen:    Spiel beenden, den Ordner PlusDataCollector loeschen.
               Wer auch die Daten loswerden will, loescht die Datei oben.
-Das Addon sendet nichts, steuert nichts und ruht im Kampf.
+Das Addon sendet nichts, bietet, kauft und verkauft nichts und ruht im Kampf.
 
 ENGLISH
+Profession guide: Cooking by default; the currently open own primary crafting
+           profession is supported. Missing materials: local recent AH estimate
+           and observed possible NPC loot sources. No fabricated drop rates or
+           farming times. Historical trainer offers only for explicitly unlearned
+           matching recipes and known teacher NPCs. Last observed offer must be
+           checked in game. Distance unknown; no trainer coordinates are bundled.
+           Location is off by default. Only after voluntary activation, current map
+           and position are read transiently in local memory outside combat and
+           restricted areas. No persistence, logging, sharing with the Collector,
+           or transmission.
 Install: quit the game. Put the folder PlusDataCollector into
   <World of Warcraft>/_forever_/Interface/AddOns/ and start the game.
-Cooking:   Click PLUS below the minimap, then open your cooking window.
-Collector: Click “Start collecting” in the Companion. The first time, read the notice
-           and click “Agree and start”. When it shows “No pending work”, click
-           “Stop collecting”. Existing commands are also available:
-           /pluscollector stop | status | export | hover | clear
-           Keep your own profession open while collecting. If status shows pending
-           work, do not stop for export yet. Reopening while collecting repairs
-           gaps when the client provides the name. An export is a snapshot.
-           To copy a known partial snapshot: /pluscollector export partial.
-Data:      only from the Collector, written when you log out, to
+Main window: click the golden PLUS icon near the minimap (or /pluscompanion).
+           The small status dot shows collector state (green active, amber
+           paused, red locked, grey off). Collector controls and source
+           counters are at the top, the cooking helper is at the bottom.
+Cooking:   shows current skill, points left, known recipes, best next step,
+           proven target range, honest minimum/estimate crafts, bag stock, missing
+           ingredients, an alternative route, and optional locally observed
+           vendor/AH cost (otherwise “Price unknown”). Pure helper without
+           opt-in, live AH queries, or automated crafting/buying.
+Collect:   “Start collecting”, read the notice the first time and agree. It ends by
+           itself after four hours. “For good” collects at every login after a
+           second agreement, until you turn it off. “Stop collecting” then holds
+           until your next login.
+Noted:     spells, talents, items, learned recipes, quests, characters, loot, the
+           offers of trainers and vendors, and which items your own auction house
+           searches show, with a rounded lowest price per day. No sellers,
+           bidders or single auctions.
+Complete:  trainers and vendors only show what their filter lets through. The
+           filter is never changed. The window says when something is hidden.
+AH scan:   asks the game once for the whole list. Only on two clicks, only with
+           the auction house open, at most once in 24 hours.
+Details:   names and tooltips follow slowly in the background, also after the next
+           login. Nobody has to go back to the trainer for them.
+Commands:  /pluscollector start | stop | always | status | export | hover | clear
+           To copy a known partial snapshot: /pluscollector export partial
+Data:      written when you log out, to
            WTF/Account/<account>/SavedVariables/PlusDataCollector.lua
 Remove:    quit the game and delete the folder PlusDataCollector.
            Delete the file above to remove the data as well.
-The addon sends nothing, controls nothing and rests in combat.
+The addon sends nothing, bids, buys and sells nothing, and rests in combat.

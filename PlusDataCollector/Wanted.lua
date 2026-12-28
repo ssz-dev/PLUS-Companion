@@ -46,18 +46,35 @@ function Wanted.rank(name, line)
 	return class and FIRST_CLASS[class] and 2 or 3
 end
 
--- Name by ID for one language. Talents without a spell of their own count too.
-local function names(shelf)
-	local result = {}
-	for id, record in pairs(shelf and shelf.spell or {}) do
-		result["spell:" .. id] = record.name
-	end
-	for _, record in pairs(shelf and shelf.talent or {}) do
-		for _, entry in ipairs(record.entries or {}) do
-			result["talent:" .. entry.id] = entry.name
+-- Calls "found" for every wanted name in one language. One pass over the
+-- records, because an open status window asks again every few seconds. Talents
+-- without a spell of their own count too.
+local function search(shelf, wanted, found)
+	for id, record in pairs(shelf.spell or {}) do
+		if wanted[record.name or false] then
+			found(wanted[record.name], "spell", id)
 		end
 	end
-	return result
+	for id, record in pairs(shelf.talent or {}) do
+		for _, entry in ipairs(record.entries or {}) do
+			if wanted[entry.name or false] then
+				found(wanted[entry.name], "talent", id, entry.id)
+			end
+		end
+	end
+end
+
+local function named(shelf, kind, id, entryId)
+	local record = shelf[kind] and shelf[kind][id]
+	if not record or not entryId then
+		return record and record.name ~= nil or false
+	end
+	for _, entry in ipairs(record.entries or {}) do
+		if entry.id == entryId then
+			return entry.name ~= nil
+		end
+	end
+	return false
 end
 
 -- For every name: which languages are there, joined by the ID.
@@ -65,20 +82,21 @@ function Wanted.status()
 	local db = PlusDataCollectorDB
 	local build = db and db.builds[PDC.Store.build]
 	local locales = build and build.locales or {}
-	local english, german = names(locales.enUS), names(locales.deDE)
-	local result = {}
-	for _, entry in ipairs(Wanted.names) do
-		local hasEnglish, hasGerman = false, false
-		for key, name in pairs(english) do
-			if name == entry.enUS then
-				hasEnglish = true
-				hasGerman = hasGerman or german[key] ~= nil
-			end
+	local german = locales.deDE or {}
+	local result, english, translated = {}, {}, {}
+	for index, entry in ipairs(Wanted.names) do
+		result[index] = { name = entry.enUS, open = entry.open, enUS = false, deDE = false }
+		english[entry.enUS] = result[index]
+		if entry.deDE then
+			translated[entry.deDE] = result[index]
 		end
-		for _, name in pairs(german) do
-			hasGerman = hasGerman or name == entry.deDE
-		end
-		result[#result + 1] = { name = entry.enUS, open = entry.open, enUS = hasEnglish, deDE = hasGerman }
 	end
+	search(locales.enUS or {}, english, function(entry, kind, id, entryId)
+		entry.enUS = true
+		entry.deDE = entry.deDE or named(german, kind, id, entryId)
+	end)
+	search(german, translated, function(entry)
+		entry.deDE = true
+	end)
 	return result
 end
